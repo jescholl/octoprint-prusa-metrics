@@ -371,3 +371,99 @@ class TestSnapshot:
 
     def test_reports_octoprint_version(self, plugin):
         assert plugin.build_snapshot()["info"]["octoprint_version"] == "1.11.8"
+
+
+class FakeFileManager:
+    def __init__(self, disk_path):
+        self.disk_path = disk_path
+        self.calls = []
+
+    def path_on_disk(self, origin, path):
+        self.calls.append((origin, path))
+        return self.disk_path
+
+
+LAYERED_GCODE = """M83
+G28 W
+G1 Z.2 F720
+G1 X10 Y10 E1
+G1 E-.8
+G1 Z.55
+G1 X50 Y50
+G1 Z.35
+G1 E.8
+G1 X60 Y50 E1
+G1 E-.8
+G1 Z.7
+G1 X50 Y50
+G1 Z.5
+G1 E.8
+G1 X60 Y50 E1
+G1 Z10
+"""
+
+
+def _printing_plugin(tmp_path, completion, flags=None, origin="local"):
+    gcode = tmp_path / "layers.gcode"
+    gcode.write_text(LAYERED_GCODE)
+    instance = PrusaMetricsPlugin()
+    instance._logger = logging.getLogger("test")
+    instance._file_manager = FakeFileManager(str(gcode))
+    instance._printer = FakePrinter(
+        data={
+            "state": {"flags": flags or {"operational": True, "printing": True}},
+            "progress": {"completion": completion},
+            "job": {"file": {"origin": origin, "path": "layers.gcode", "date": 1, "size": 1}},
+        }
+    )
+    return instance
+
+
+def _wait_for_layers(instance, timeout=30):
+    import time
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        layers = instance.build_snapshot()["layers"]
+        if layers:
+            return layers
+        time.sleep(0.05)
+    raise AssertionError("layer analysis never finished")
+
+
+class TestLayers:
+    def test_current_and_total_layer_after_analysis(self, tmp_path):
+        instance = _printing_plugin(tmp_path, completion=99.0)
+        assert _wait_for_layers(instance) == {"current": 3, "total": 3}
+        output = render_snapshot(instance.build_snapshot())
+        assert "octoprint_job_layer_current 3.0" in output
+        assert "octoprint_job_layer_total 3.0" in output
+
+    def test_early_completion_is_layer_one(self, tmp_path):
+        instance = _printing_plugin(tmp_path, completion=1.0)
+        assert _wait_for_layers(instance)["current"] == 1
+
+    def test_file_is_analyzed_once_per_print(self, tmp_path):
+        instance = _printing_plugin(tmp_path, completion=50.0)
+        _wait_for_layers(instance)
+        instance.build_snapshot()
+        assert instance._file_manager.calls == [("local", "layers.gcode")]
+
+    def test_absent_when_not_printing(self, tmp_path):
+        instance = _printing_plugin(tmp_path, 50.0, flags={"operational": True})
+        assert instance.build_snapshot()["layers"] is None
+        assert instance._file_manager.calls == []
+
+    def test_absent_for_sd_card_prints(self, tmp_path):
+        instance = _printing_plugin(tmp_path, 50.0, origin="sdcard")
+        assert instance.build_snapshot()["layers"] is None
+        assert "job_layer" not in render_snapshot(instance.build_snapshot())
+
+    def test_analysis_failure_leaves_metrics_out(self, tmp_path):
+        instance = _printing_plugin(tmp_path, 50.0)
+        instance._file_manager = FakeFileManager(str(tmp_path / "missing.gcode"))
+        instance.build_snapshot()
+        import time
+
+        time.sleep(2)
+        assert instance.build_snapshot()["layers"] is None

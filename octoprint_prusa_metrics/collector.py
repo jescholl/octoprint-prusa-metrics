@@ -318,6 +318,23 @@ def _build_job(snapshot):
             job["estimated"],
         )
 
+    layers = snapshot.get("layers") or {}
+    if layers.get("current") is not None:
+        yield _gauge(
+            "job_layer_current",
+            "Layer being printed, numbered from 1 as OctoPrint's GCode Viewer shows it "
+            "(empty layers hidden). Present while a local file prints, once the plugin "
+            "has read the file.",
+            layers["current"],
+        )
+    if layers.get("total") is not None:
+        yield _gauge(
+            "job_layer_total",
+            "Layers in the file being printed, counted as OctoPrint's GCode Viewer "
+            "does: layers with extrusion.",
+            layers["total"],
+        )
+
     filament = snapshot.get("job_filament_mm")
     if filament is not None:
         yield _gauge(

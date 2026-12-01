@@ -8,10 +8,12 @@ an opt-in restart of OctoPrint when that delivery has stalled and no print is ac
 (``event_stall_restart``, off by default).
 """
 
+import json
 import platform
 import shlex
 import socket
 import subprocess  # nosec B404
+import sys
 import threading
 import time
 
@@ -22,6 +24,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_l
 
 from .collector import build_metrics
 from .heartbeat import EventHeartbeat
+from .layers import current_layer
 from .parsing import (
     BusyTracker,
     ExtrusionTracker,
@@ -40,6 +43,9 @@ __plugin_pythoncompat__ = ">=3.7,<4"
 HEARTBEAT_EVENT = "plugin_prusa_metrics_heartbeat"
 # How often the heartbeat thread wakes to fire a heartbeat and check for a stall.
 HEARTBEAT_TICK = 5.0
+# A layer analysis of a very large file still finishes well inside this; past it
+# something is wrong and the layer metrics are left out for that print.
+LAYER_ANALYSIS_TIMEOUT = 1800
 # Helper another plugin can offer to veto a restart while an interrupted print may
 # still be resumed (octoprint-power-panic offers it).
 RECOVERY_PENDING_HELPER = "print_recovery_pending"
@@ -91,6 +97,10 @@ class PrusaMetricsPlugin(
         self._last_print_totals = None
         self._heartbeat = EventHeartbeat()
         self._stopping = threading.Event()
+        # Layer lookup for the file being printed (layers.py); keyed by
+        # (path, date, size) so a re-upload under the same name is re-read.
+        self._layer_key = None
+        self._layer_lookup = None
 
     # ~~ SettingsPlugin
 
@@ -347,6 +357,7 @@ class PrusaMetricsPlugin(
         state = data.get("state") or {}
         progress = data.get("progress") or {}
         job = data.get("job") or {}
+        layers = self._layer_snapshot(state, progress, job)
 
         with self._lock:
             return {
@@ -366,6 +377,7 @@ class PrusaMetricsPlugin(
                 "heater_pwm": dict(self._heater_pwm),
                 "position": self._movement.position,
                 "job_filament_mm": _job_filament_mm(job),
+                "layers": layers,
                 "flags": dict(state.get("flags") or {}),
                 "state_text": state.get("text"),
                 "busy_state": self._busy.state(time.monotonic()),
@@ -395,6 +407,74 @@ class PrusaMetricsPlugin(
                 "current_print": self._since_baseline() if self._printing else None,
                 "last_print": dict(self._last_print_totals) if self._last_print_totals else None,
             }
+
+    # ~~ Layers
+
+    def _layer_snapshot(self, state, progress, job):
+        """Current layer and layer count, as OctoPrint's GCode Viewer shows them.
+
+        Only while a local file is printing or paused (the viewer doesn't load SD
+        files either). The first scrape of a print starts the file analysis in
+        the background; the metrics appear once it finishes.
+        """
+        flags = state.get("flags") or {}
+        if not (flags.get("printing") or flags.get("paused")):
+            return None
+        file_info = job.get("file") or {}
+        if file_info.get("origin") != "local" or not file_info.get("path"):
+            return None
+        key = (file_info["path"], file_info.get("date"), file_info.get("size"))
+        with self._lock:
+            if self._layer_key != key:
+                self._layer_key = key
+                self._layer_lookup = None
+                threading.Thread(
+                    target=self._analyze_layers,
+                    args=(key,),
+                    name="prusa-metrics-layers",
+                    daemon=True,
+                ).start()
+            lookup = self._layer_lookup
+        if not lookup:
+            return None
+        index = current_layer(lookup, progress.get("completion"))
+        return {
+            "current": index + 1 if index is not None else None,
+            "total": len(lookup),
+        }
+
+    def _analyze_layers(self, key):
+        path = key[0]
+        started = time.monotonic()
+        try:
+            disk_path = self._file_manager.path_on_disk("local", path)
+            # A separate, low-priority process: parsing a large file in a thread
+            # here would hold the GIL that OctoPrint's serial thread needs.
+            result = subprocess.run(  # nosec B603
+                [sys.executable, "-m", "octoprint_prusa_metrics.layers", "--nice", disk_path],
+                capture_output=True,
+                text=True,
+                timeout=LAYER_ANALYSIS_TIMEOUT,
+                check=True,
+            )
+            lookup = json.loads(result.stdout)
+        except subprocess.CalledProcessError as exc:
+            self._logger.error(
+                "Layer analysis of %s failed: %s", path, (exc.stderr or "").strip()[-500:]
+            )
+            return
+        except Exception:
+            self._logger.exception("Layer analysis of %s failed", path)
+            return
+        with self._lock:
+            if self._layer_key == key:
+                self._layer_lookup = lookup
+        self._logger.info(
+            "Layer analysis of %s: %d layers in %.1f s",
+            path,
+            len(lookup),
+            time.monotonic() - started,
+        )
 
 
 def _job_filament_mm(job):
