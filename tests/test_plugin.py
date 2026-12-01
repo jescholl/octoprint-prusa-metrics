@@ -428,8 +428,9 @@ def _printing_plugin(tmp_path, completion, flags=None, origin="local", **setting
     instance._printer = FakePrinter(
         data={
             "state": {"flags": flags or {"operational": True, "printing": True}},
-            "progress": {"completion": completion},
-            "job": {"file": {"origin": origin, "path": "layers.gcode", "date": 1, "size": 1}},
+            # filepos/size gives the same percentage 2.x's viewer uses.
+            "progress": {"completion": completion, "filepos": completion * 10},
+            "job": {"file": {"origin": origin, "path": "layers.gcode", "date": 1, "size": 1000}},
         }
     )
     return instance
@@ -464,6 +465,20 @@ class TestLayers:
         _wait_for_layers(instance)
         instance.build_snapshot()
         assert instance._file_manager.calls == [("local", "layers.gcode")]
+
+    def test_octoprint_2_looks_up_by_file_position(self, tmp_path, monkeypatch):
+        # 2.x's viewer ignores completion: filepos 990 of 1000 is the last layer
+        # even though completion says otherwise.
+        monkeypatch.setattr(plugin_module, "_octoprint_version", lambda: "2.0.2")
+        instance = _printing_plugin(tmp_path, completion=1.0)
+        instance._printer._data["progress"]["filepos"] = 990
+        assert _wait_for_layers(instance)["current"] == 3
+
+    def test_octoprint_1_looks_up_by_completion(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(plugin_module, "_octoprint_version", lambda: "1.11.8")
+        instance = _printing_plugin(tmp_path, completion=1.0)
+        instance._printer._data["progress"]["filepos"] = 990
+        assert _wait_for_layers(instance)["current"] == 1
 
     def test_setting_turns_layer_metrics_off(self, tmp_path):
         instance = _printing_plugin(tmp_path, 50.0, layer_metrics=False)

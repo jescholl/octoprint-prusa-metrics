@@ -1,6 +1,7 @@
 """Current layer and layer count, computed the way OctoPrint's GCode Viewer does.
 
-The viewer (OctoPrint 1.11.8, ``plugins/gcodeviewer/static/js/viewer/``) works
+The viewer (OctoPrint 1.11.8 and 2.0.2, ``plugins/gcodeviewer/static/js/viewer/``;
+the parts ported here are the same in both) works
 these out in the browser, so OctoPrint's server has no API for them. This module is
 a line-for-line port of the parts that decide layers:
 
@@ -13,9 +14,10 @@ a line-for-line port of the parts that decide layers:
 * ``reader.js`` ``cleanModel`` / ``rebuildLayerPercentageLookup``: with "Hide empty
   layers" on (the default), empty layers are dropped; each remaining layer spans
   from its first command's percentage to the next layer's.
-* ``reader.js`` ``searchInLayers``: during a print the viewer looks up OctoPrint's
-  ``progress.completion`` in those spans, with its own binary search, ported here
-  as is so the result matches what the viewer shows.
+* ``reader.js`` ``searchInLayers``: during a print the viewer looks up how far
+  through the file the print is (2.x: ``filepos * 100 / size``; 1.x:
+  ``progress.completion``) in those spans, with its own binary search, ported
+  here as is so the result matches what the viewer shows.
 
 The viewer's "Layer #N" is that index + 1, out of the number of non-empty layers.
 

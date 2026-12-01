@@ -434,6 +434,9 @@ class PrusaMetricsPlugin(
     def _layer_snapshot(self, state, progress, job):
         """Current layer and layer count, as OctoPrint's GCode Viewer shows them.
 
+        The viewer's layer logic is the same in 1.11.8 and 2.0.2; only the
+        progress figure it looks layers up with changed (_viewer_progress).
+
         Off with the layer_metrics setting. Only while a local file is printing
         or paused (the viewer doesn't load SD files either). The first scrape of
         a print starts the file analysis in the background; the metrics appear
@@ -461,7 +464,7 @@ class PrusaMetricsPlugin(
             lookup = self._layer_lookup
         if not lookup:
             return None
-        index = current_layer(lookup, progress.get("completion"))
+        index = current_layer(lookup, _viewer_progress(progress, file_info))
         return {
             "current": index + 1 if index is not None else None,
             "total": len(lookup),
@@ -536,6 +539,29 @@ def _clean_temperatures(temperatures):
                 "target": values.get("target"),
             }
     return cleaned
+
+
+def _viewer_progress(progress, file_info):
+    """The percentage the GCode Viewer looks the current layer up with.
+
+    OctoPrint 2.x's viewer uses filepos * 100 / file size; 1.x used
+    progress.completion. Same order of operations as the JS, so a layer
+    boundary lands on the same side.
+    """
+    filepos = progress.get("filepos")
+    size = file_info.get("size")
+    if _octoprint_major() >= 2:
+        if filepos is None or not size:
+            return None
+        return (filepos * 100.0) / size
+    return progress.get("completion")
+
+
+def _octoprint_major():
+    try:
+        return int(str(_octoprint_version()).split(".")[0])
+    except ValueError:
+        return 0
 
 
 def _octoprint_version():
