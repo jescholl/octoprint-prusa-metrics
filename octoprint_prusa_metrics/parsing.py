@@ -151,6 +151,100 @@ MMU_ERROR_LCD_CODES = {
     0x810B: 126,  # idler cannot move
 }
 
+# LCD code -> (title, what to do), in plain words for a dashboard or an alert.
+# Titles follow the names of Prusa's help articles (prusa.io/04xxx); the
+# actions are a one-line summary of them, and the url label still points at
+# the full article.
+MMU_ERROR_TEXT = {
+    101: (
+        "FINDA didn't trigger",
+        "Filament never reached the MMU's FINDA sensor while loading. Check the "
+        "filament isn't tangled or snapped at the spool and that its tip is "
+        "clean, then Retry.",
+    ),
+    102: (
+        "FINDA: filament stuck",
+        "Filament didn't clear the MMU selector after unloading. Pull it out by "
+        "hand, check the selector for a broken tip or string, then Retry.",
+    ),
+    103: (
+        "Filament sensor didn't trigger",
+        "Filament left the MMU but never reached the extruder's sensor. Check the "
+        "PTFE tube for a jam and the sensor's calibration, then Retry.",
+    ),
+    104: (
+        "Filament sensor: filament stuck",
+        "The extruder still sees filament after unloading. Remove it from the "
+        "extruder by hand, then Retry.",
+    ),
+    105: (
+        "Pulley cannot move",
+        "The MMU pulley motor stalled. Look for filament ground into the "
+        "pulley or a jam in the path, then Retry.",
+    ),
+    106: (
+        "Filament sensor triggered too early",
+        "The extruder sensor saw filament before it should have. Check for a "
+        "piece stuck in the PTFE tube and the sensor's calibration.",
+    ),
+    107: (
+        "Inspect FINDA",
+        "FINDA sees filament where there shouldn't be any, so the selector "
+        "won't move. Clear the selector and check FINDA.",
+    ),
+    108: (
+        "Load to extruder failed",
+        "Filament reached the extruder but wasn't pulled in. Usually a bad "
+        "filament tip: cut it clean and Retry.",
+    ),
+    115: (
+        "Selector cannot home",
+        "Something is blocking the selector. Look for filament or debris in its path, then Retry.",
+    ),
+    116: (
+        "Selector cannot move",
+        "Something is blocking the selector, or its motor wiring is loose.",
+    ),
+    125: (
+        "Idler cannot home",
+        "Something is blocking the idler. Look for filament or debris, then Retry.",
+    ),
+    126: ("Idler cannot move", "Something is blocking the idler, or its motor wiring is loose."),
+    306: (
+        "MMU MCU undervoltage",
+        "The MMU board's 5 V supply dipped. Check the MMU's power cable and connectors.",
+    ),
+    401: (
+        "MMU not responding",
+        "The printer can't talk to the MMU. Check the MMU's cable and power.",
+    ),
+    402: (
+        "MMU communication error",
+        "Garbled messages between the printer and the MMU. Check the MMU's cable and connectors.",
+    ),
+    501: (
+        "Filament already loaded",
+        "The MMU was asked to load with filament already loaded. Unload it first.",
+    ),
+    502: ("Invalid tool", "The G-code asked for a filament slot the MMU doesn't have."),
+    503: ("MMU queue full", "MMU firmware internal error. Reset the MMU."),
+    504: (
+        "MMU firmware update needed",
+        "The MMU firmware doesn't match the printer's. Update the MMU firmware.",
+    ),
+    505: (
+        "MMU firmware runtime error",
+        "MMU firmware internal error. Reset the MMU; update its firmware if it keeps happening.",
+    ),
+    506: (
+        "Unload manually",
+        "The MMU's sensors disagree with where it thinks the filament is. "
+        "Remove the filament by hand and check FINDA.",
+    ),
+    507: ("Filament ejected", "Take the ejected filament out of the front of the MMU."),
+    508: ("Filament change", "Filament change requested (M600). Load the new filament."),
+}
+
 # From Prusa-Firmware-MMU src/logic/progress_codes.h.
 MMU_PROGRESS_CODES = {
     0: "OK",
@@ -319,10 +413,15 @@ class MmuTracker:
         if self.error_code is None:
             return None
         lcd_code = MMU_ERROR_LCD_CODES.get(self.error_code)
+        title, action = MMU_ERROR_TEXT.get(
+            lcd_code, ("Unknown MMU error", "Check the printer's LCD for details.")
+        )
         return {
             "code": f"0x{self.error_code:04x}",
             "lcd_code": f"04{lcd_code:03d}" if lcd_code else "",
             "url": mmu_error_url(lcd_code) if lcd_code else "",
+            "title": title,
+            "action": action,
         }
 
     @property

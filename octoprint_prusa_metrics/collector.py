@@ -159,10 +159,11 @@ def _build_mmu(snapshot):
     error = snapshot.get("mmu_error")
     yield _labelled_state(
         "mmu_error",
-        "Current MMU error. Absent when the MMU is not in an error state; the "
+        "Current MMU error. Absent when the MMU is not in an error state. "
+        "title names the error and action says what to do, in plain words; the "
         "url label points at Prusa's page for the code.",
         error,
-        ["code", "lcd_code", "url"],
+        ["code", "lcd_code", "url", "title", "action"],
     )
 
     progress = snapshot.get("mmu_progress")

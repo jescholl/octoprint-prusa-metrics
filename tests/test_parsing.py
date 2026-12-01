@@ -1,5 +1,7 @@
 from octoprint_prusa_metrics.collector import BUSY_STATES
 from octoprint_prusa_metrics.parsing import (
+    MMU_ERROR_LCD_CODES,
+    MMU_ERROR_TEXT,
     BusyTracker,
     ExtrusionTracker,
     MmuTracker,
@@ -216,7 +218,20 @@ class TestMmuLiveState:
             "code": "0x8008",
             "lcd_code": "04506",
             "url": "https://prusa.io/04506",
+            "title": "Unload manually",
+            "action": MMU_ERROR_TEXT[506][1],
         }
+
+    def test_every_mapped_code_has_a_title_and_action(self):
+        for lcd in set(MMU_ERROR_LCD_CODES.values()):
+            title, action = MMU_ERROR_TEXT[lcd]
+            assert title and action, lcd
+
+    def test_filament_stuck_error_is_named(self):
+        t = MmuTracker()
+        t.feed("echo:MMU2:<X0 E8002*aa.")
+        assert t.error_labels["title"] == "FINDA: filament stuck"
+        assert "selector" in t.error_labels["action"]
 
     def test_unmapped_error_still_reports_raw_code(self):
         t = MmuTracker()
@@ -224,6 +239,7 @@ class TestMmuLiveState:
         assert t.error_labels["code"] == "0x0def"
         assert t.error_labels["lcd_code"] == ""
         assert t.error_labels["url"] == ""
+        assert t.error_labels["title"] == "Unknown MMU error"
 
     def test_healthy_registers_after_the_fault_cleared(self):
         # Post-fix the slot registers read 5 (parked) instead of 0xff.

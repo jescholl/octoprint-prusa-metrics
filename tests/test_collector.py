@@ -26,6 +26,8 @@ def snapshot():
             "code": "0x8008",
             "lcd_code": "04506",
             "url": "https://prusa.io/04506",
+            "title": "Unload manually",
+            "action": "Remove the filament by hand.",
         },
         "mmu_progress": {"code": "5", "name": "FeedingToFinda"},
         "heater_pwm": {"tool": 127.0, "bed": 64.0},
@@ -223,6 +225,7 @@ class TestNewSignals:
         output = render(snapshot)
         assert 'lcd_code="04506"' in output
         assert 'url="https://prusa.io/04506"' in output
+        assert 'title="Unload manually"' in output
 
     def test_mmu_error_exports_no_sample_when_healthy(self, snapshot):
         snapshot["mmu_error"] = None

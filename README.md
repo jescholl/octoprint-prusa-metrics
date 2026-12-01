@@ -69,7 +69,7 @@ the exposition to render.
 | `octoprint_mmu_idler_slot` | gauge | Slot the idler is engaged with (`5` = disengaged, which is its state for all of a normal print) |
 | `octoprint_mmu_pulley_position` | gauge | Filament driven through the pulley, mm, signed and cumulative since the MMU powered on |
 | `octoprint_mmu_drive_errors_total` | counter | MMU drive errors (motor power rail voltage loss); filament faults are not counted here |
-| `octoprint_mmu_error{code,lcd_code,url}` | gauge | Current error; `url` links to Prusa's page for the code |
+| `octoprint_mmu_error{code,lcd_code,url,title,action}` | gauge | Current error. `title` names it ("FINDA: filament stuck") and `action` says what to do, in plain words; `url` links to Prusa's page for the code |
 | `octoprint_mmu_progress{code,name}` | gauge | What the MMU is doing, e.g. `FeedingToFinda` |
 
 All of this is read passively from the request/response chatter the printer
