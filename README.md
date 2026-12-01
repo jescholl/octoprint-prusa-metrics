@@ -33,7 +33,7 @@ publicly.
 | `octoprint_temperature_actual_celsius{sensor}` | gauge | Per tool and bed |
 | `octoprint_temperature_target_celsius{sensor}` | gauge | Per tool and bed |
 | `octoprint_job_completion_percent` | gauge | Omitted when idle |
-| `octoprint_job_layer_current`, `octoprint_job_layer_total` | gauge | Layer being printed (from 1) and layers in the file, computed exactly as OctoPrint's GCode Viewer does (empty layers hidden). Local prints only; appear once the plugin has read the file, in a background low-priority process ([`layers.py`](octoprint_prusa_metrics/layers.py)) |
+| `octoprint_job_layer_current`, `octoprint_job_layer_total` | gauge | Layer being printed (from 1) and layers in the file, computed exactly as OctoPrint's GCode Viewer does (empty layers hidden). Local prints only; appear once the plugin has read the file, in a background low-priority process ([`layers.py`](octoprint_prusa_metrics/layers.py)). Turn off under *Settings → Prusa Metrics* (`layer_metrics`) to skip that work on a slow host |
 | `octoprint_job_print_time_seconds` | gauge | Elapsed, current job |
 | `octoprint_job_print_time_left_seconds` | gauge | Estimated remaining |
 | `octoprint_job_estimated_print_time_seconds` | gauge | Sliced estimate |

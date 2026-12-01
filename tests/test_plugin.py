@@ -51,10 +51,24 @@ class FakePrinter:
         return self._temperatures
 
 
+class FakeSettings:
+    """The plugin's own settings, as OctoPrint would hand them over."""
+
+    def __init__(self, **overrides):
+        self._values = {**PrusaMetricsPlugin().get_settings_defaults(), **overrides}
+
+    def get_boolean(self, path):
+        return bool(self._values[path[0]])
+
+    def get_float(self, path):
+        return float(self._values[path[0]])
+
+
 @pytest.fixture
 def plugin():
     instance = PrusaMetricsPlugin()
     instance._logger = logging.getLogger("test")
+    instance._settings = FakeSettings()
     instance._printer = FakePrinter(
         data={
             "state": {"text": "Printing", "flags": {"operational": True, "printing": True}},
@@ -127,6 +141,7 @@ class TestWithoutMmu:
     def no_mmu_plugin(self):
         instance = PrusaMetricsPlugin()
         instance._logger = logging.getLogger("test")
+        instance._settings = FakeSettings()
         instance._printer = FakePrinter(
             data={"state": {"text": "Operational", "flags": {"operational": True}}},
             # Single tool, no MMU slots.
@@ -403,11 +418,12 @@ G1 Z10
 """
 
 
-def _printing_plugin(tmp_path, completion, flags=None, origin="local"):
+def _printing_plugin(tmp_path, completion, flags=None, origin="local", **settings):
     gcode = tmp_path / "layers.gcode"
     gcode.write_text(LAYERED_GCODE)
     instance = PrusaMetricsPlugin()
     instance._logger = logging.getLogger("test")
+    instance._settings = FakeSettings(**settings)
     instance._file_manager = FakeFileManager(str(gcode))
     instance._printer = FakePrinter(
         data={
@@ -448,6 +464,25 @@ class TestLayers:
         _wait_for_layers(instance)
         instance.build_snapshot()
         assert instance._file_manager.calls == [("local", "layers.gcode")]
+
+    def test_setting_turns_layer_metrics_off(self, tmp_path):
+        instance = _printing_plugin(tmp_path, 50.0, layer_metrics=False)
+        assert instance.build_snapshot()["layers"] is None
+        # Off means the file is never read, not just that the result is hidden.
+        assert instance._file_manager.calls == []
+
+    def test_layer_metrics_are_on_by_default(self):
+        assert PrusaMetricsPlugin().get_settings_defaults()["layer_metrics"] is True
+
+    def test_settings_page_is_bound_to_the_settings_view_model(self, plugin):
+        import os
+
+        assert plugin.get_template_configs() == [
+            {"type": "settings", "name": "Prusa Metrics", "custom_bindings": False}
+        ]
+        template = os.path.join(plugin.get_template_folder(), "prusa_metrics_settings.jinja2")
+        with open(template) as handle:
+            assert "settings.plugins.prusa_metrics.layer_metrics" in handle.read()
 
     def test_absent_when_not_printing(self, tmp_path):
         instance = _printing_plugin(tmp_path, 50.0, flags={"operational": True})

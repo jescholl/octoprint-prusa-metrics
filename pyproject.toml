@@ -27,6 +27,10 @@ prusa_metrics = "octoprint_prusa_metrics.plugin"
 [tool.setuptools.packages.find]
 include = ["octoprint_prusa_metrics*"]
 
+[tool.setuptools.package-data]
+# The settings page (TemplatePlugin).
+octoprint_prusa_metrics = ["templates/*.jinja2"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

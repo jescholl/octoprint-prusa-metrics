@@ -1,0 +1,18 @@
+<h3>Prusa Metrics</h3>
+
+<form class="form-horizontal" onsubmit="return false;">
+    <div class="control-group">
+        <div class="controls">
+            <label class="checkbox">
+                <input type="checkbox" data-bind="checked: settings.plugins.prusa_metrics.layer_metrics"> Report current layer and layer count
+                <span class="help-block">
+                    Reads each file once when its print starts, in a separate low-priority
+                    process, to count layers the way the GCode Viewer does. A 50&nbsp;MB file
+                    takes a few seconds on a desktop CPU and longer on a Raspberry Pi. Turn
+                    this off to skip that work; the <code>octoprint_job_layer_*</code>
+                    metrics are then left out.
+                </span>
+            </label>
+        </div>
+    </div>
+</form>

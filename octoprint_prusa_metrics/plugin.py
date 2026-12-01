@@ -9,6 +9,7 @@ an opt-in restart of OctoPrint when that delivery has stalled and no print is ac
 """
 
 import json
+import os
 import platform
 import shlex
 import socket
@@ -68,6 +69,7 @@ class PrusaMetricsPlugin(
     octoprint.plugin.ProgressPlugin,
     octoprint.plugin.BlueprintPlugin,
     octoprint.plugin.SettingsPlugin,
+    octoprint.plugin.TemplatePlugin,
 ):
     def __init__(self):
         super().__init__()
@@ -112,7 +114,26 @@ class PrusaMetricsPlugin(
             "event_stall_restart_minutes": 15,
             # Not in a UI; tests shorten it.
             "heartbeat_interval_seconds": 30,
+            # Current layer / layer count: reads each printed file once in a
+            # separate process. A checkbox in Settings, for slow hosts.
+            "layer_metrics": True,
         }
+
+    # ~~ TemplatePlugin
+
+    def get_template_configs(self):
+        # Bound to OctoPrint's settings view model: templates/prusa_metrics_settings.jinja2
+        return [{"type": "settings", "name": "Prusa Metrics", "custom_bindings": False}]
+
+    def is_template_autoescaped(self):
+        # The settings page interpolates nothing; opt in ahead of OctoPrint 1.13
+        # making autoescape mandatory.
+        return True
+
+    def get_template_folder(self):
+        # The entry point is this submodule, so OctoPrint's default (_basefolder,
+        # derived from the entry point's file) would be ".../plugin.py/templates".
+        return os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
 
     # ~~ StartupPlugin / ShutdownPlugin
 
@@ -413,10 +434,13 @@ class PrusaMetricsPlugin(
     def _layer_snapshot(self, state, progress, job):
         """Current layer and layer count, as OctoPrint's GCode Viewer shows them.
 
-        Only while a local file is printing or paused (the viewer doesn't load SD
-        files either). The first scrape of a print starts the file analysis in
-        the background; the metrics appear once it finishes.
+        Off with the layer_metrics setting. Only while a local file is printing
+        or paused (the viewer doesn't load SD files either). The first scrape of
+        a print starts the file analysis in the background; the metrics appear
+        once it finishes.
         """
+        if not self._settings.get_boolean(["layer_metrics"]):
+            return None
         flags = state.get("flags") or {}
         if not (flags.get("printing") or flags.get("paused")):
             return None
