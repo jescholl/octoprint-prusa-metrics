@@ -420,6 +420,18 @@ def _build_counters(snapshot):
         value=snapshot.get("resend_requests", 0),
     )
 
+    # Every fan from the start, at 0: increase() needs a sample from before an error.
+    fan_errors = CounterMetricFamily(
+        f"{PREFIX}_fan_errors",
+        "Fan errors reported by the printer since plugin start, by fan (hotend or print): "
+        "the fan turned too slowly or not at all. Prusa firmware reports these, and asks "
+        "OctoPrint to pause a running print. Always 0 for firmware that doesn't report them.",
+        labels=["fan"],
+    )
+    for fan, count in sorted((snapshot.get("fan_errors") or {}).items()):
+        fan_errors.add_metric([fan], count)
+    yield fan_errors
+
     last_print_time = snapshot.get("last_print_time")
     if last_print_time is not None:
         yield _gauge(

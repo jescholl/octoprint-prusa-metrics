@@ -10,6 +10,7 @@ from octoprint_prusa_metrics.parsing import (
     firmware_labels,
     is_resend_request,
     parse_busy_state,
+    parse_fan_error,
     parse_fan_speed,
     parse_heater_pwm,
     parse_m115,
@@ -597,3 +598,21 @@ class TestBusyTracker:
         tracker.feed("T:215.0 /215.0 B:85.0 /85.0 @:46 B@:0", 2.0)
         tracker.feed("ok", 2.5)
         assert tracker.state(3.0) == "paused_for_user"
+
+
+class TestParseFanError:
+    def test_firmware_messages(self):
+        # Verbatim from Prusa-Firmware's fancheck.cpp.
+        assert parse_fan_error("Hotend fan speed is lower than expected") == "hotend"
+        assert parse_fan_error("Print fan speed is lower than expected\n") == "print"
+
+    def test_other_lines(self):
+        for line in (
+            None,
+            "",
+            "ok",
+            "Hotend fan type: NOCTUA",
+            "echo: Print fan speed is lower than expected",
+            "Bed fan speed is lower than expected",
+        ):
+            assert parse_fan_error(line) is None

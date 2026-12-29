@@ -29,12 +29,14 @@ from .collector import build_metrics
 from .heartbeat import EventHeartbeat
 from .layers import current_layer
 from .parsing import (
+    FANS,
     BusyTracker,
     ExtrusionTracker,
     MmuTracker,
     MovementTracker,
     firmware_labels,
     is_resend_request,
+    parse_fan_error,
     parse_fan_speed,
     parse_heater_pwm,
     parse_m115,
@@ -93,6 +95,7 @@ class PrusaMetricsPlugin(
         self._slice_progress = None
         self._lines_sent = 0
         self._resend_requests = 0
+        self._fan_errors = dict.fromkeys(FANS, 0)
         # Per-print figures are derived by diffing the lifetime totals against
         # a baseline captured at PrintStarted, so there is only ever one source
         # of truth for each quantity.
@@ -286,6 +289,12 @@ class PrusaMetricsPlugin(
             with self._lock:
                 self._resend_requests += 1
 
+        fan = parse_fan_error(line)
+        if fan:
+            self._logger.warning("The printer reports a fan error: %s", line.strip())
+            with self._lock:
+                self._fan_errors[fan] += 1
+
         if "busy:" in line:
             with self._lock:
                 self._busy.feed(line, time.monotonic())
@@ -436,6 +445,7 @@ class PrusaMetricsPlugin(
                 "timelapse_renders": self._timelapse_renders,
                 "lines_sent": self._lines_sent,
                 "resend_requests": self._resend_requests,
+                "fan_errors": dict(self._fan_errors),
                 "event_delivery_lag": self._heartbeat.lag(time.time()),
                 "event_heartbeat_last_delivered": self._heartbeat.last_delivered,
                 "last_print_time": self._last_print_time,

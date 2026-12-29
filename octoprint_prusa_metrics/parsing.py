@@ -30,6 +30,12 @@ _BED_PWM_RE = re.compile(r"\bB@:(\d+)")
 # "MMU2:..." and never start a line with this word.
 _RESEND_RE = re.compile(r"^resend\b", re.IGNORECASE)
 
+# Prusa firmware's fan check, when a fan it is driving turns too slowly or not at
+# all: "Hotend fan speed is lower than expected". During a print it also asks the
+# host to pause, without saying why, so this line is the only trace of the reason.
+FANS = ("hotend", "print")
+_FAN_ERROR_RE = re.compile(rf"^({'|'.join(FANS)}) fan speed is lower than expected", re.IGNORECASE)
+
 # Marlin's host keepalive: while a command runs long or the printer waits for
 # someone, the firmware repeats its busy state every couple of seconds, e.g.
 # "echo:busy: paused for user". Nothing marks the end; the lines just stop.
@@ -586,6 +592,12 @@ def is_resend_request(line):
     if not line:
         return False
     return bool(_RESEND_RE.match(line.strip()))
+
+
+def parse_fan_error(line):
+    """The fan (one of ``FANS``) a received line reports as too slow, else None."""
+    match = _FAN_ERROR_RE.match(line.strip()) if line else None
+    return match.group(1).lower() if match else None
 
 
 def parse_busy_state(line):

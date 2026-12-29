@@ -57,6 +57,7 @@ to accounts that can also change every setting. Needs an API key or login with t
 | `octoprint_timelapse_renders_total` | counter | Movies rendered |
 | `octoprint_lines_sent_total` | counter | Gcode lines sent to the printer |
 | `octoprint_resend_requests_total` | counter | Resend requests from the printer's line-numbering protocol; pair with `lines_sent` for a live resend ratio |
+| `octoprint_fan_errors_total{fan}` | counter | Fan errors the printer reported, `hotend`/`print`: the fan turned too slowly or not at all. Prusa firmware only (always 0 elsewhere); it also asks OctoPrint to pause a running print, without giving the reason |
 | `octoprint_print_extrusion_mm` | gauge | Filament used **this** print; only while printing |
 | `octoprint_print_travel_mm{axis}` | gauge | Axis travel **this** print; only while printing |
 | `octoprint_last_print_time_seconds` | gauge | Duration of last finished print |

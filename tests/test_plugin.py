@@ -244,6 +244,13 @@ class TestResendTracking:
         plugin.on_gcode_received(None, "ok")
         assert plugin.build_snapshot()["resend_requests"] == 0
 
+    def test_fan_errors_start_at_zero_and_count_by_fan(self, plugin):
+        assert plugin.build_snapshot()["fan_errors"] == {"hotend": 0, "print": 0}
+        line = "Print fan speed is lower than expected"
+        assert plugin.on_gcode_received(None, line) == line
+        plugin.on_gcode_received(None, line)
+        assert plugin.build_snapshot()["fan_errors"] == {"hotend": 0, "print": 2}
+
     def test_hook_returns_line_unmodified(self, plugin):
         # Read-only: observing a resend must never alter what OctoPrint sees.
         assert plugin.on_gcode_received(None, "Resend: 1") == "Resend: 1"

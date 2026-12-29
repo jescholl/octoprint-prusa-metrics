@@ -56,6 +56,7 @@ def snapshot():
         "timelapse_renders": 2,
         "lines_sent": 50000,
         "resend_requests": 3,
+        "fan_errors": {"hotend": 0, "print": 2},
         "last_print_time": 3000,
         "current_print": {"extrusion": 120.0, "X": 900.0, "Y": 800.0, "Z": 40.0},
         "last_print": {"extrusion": 400.0, "X": 2000.0, "Y": 1800.0, "Z": 90.0},
@@ -176,6 +177,11 @@ class TestExposition:
         output = render(snapshot)
         assert "octoprint_lines_sent_total 50000.0" in output
         assert "octoprint_resend_requests_total 3.0" in output
+
+    def test_fan_errors_by_fan(self, snapshot):
+        output = render(snapshot)
+        assert 'octoprint_fan_errors_total{fan="hotend"} 0.0' in output
+        assert 'octoprint_fan_errors_total{fan="print"} 2.0' in output
 
     def test_slice_progress(self, snapshot):
         assert "octoprint_slice_progress_percent 60.0" in render(snapshot)
