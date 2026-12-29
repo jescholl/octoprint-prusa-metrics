@@ -18,6 +18,15 @@ Unauthenticated, so that a Prometheus scraper with no way to present an
 OctoPrint API key can reach it. Keep it on a trusted network; do not expose it
 publicly.
 
+```
+GET /plugin/prusa_metrics/gcode_scripts
+```
+
+OctoPrint's G-code scripts (what it sends on pause, resume, cancel and so on) as
+`{"scripts": {name: source}}`. OctoPrint 2.x's own settings API shows them only
+to accounts that can also change every setting. Needs an API key or login with the
+*View G-code scripts* permission, which the *Read-only Access* group gets by default.
+
 ## Metrics
 
 | Metric | Type | Notes |

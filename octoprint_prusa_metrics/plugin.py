@@ -20,6 +20,8 @@ import time
 
 import flask
 import octoprint.plugin
+from octoprint.access import READONLY_GROUP
+from octoprint.access.permissions import Permissions
 from octoprint.events import Events, eventManager
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
 
@@ -241,9 +243,23 @@ class PrusaMetricsPlugin(
         # malformed "...; charset=utf-8; charset=utf-8" header.
         return flask.Response(generate_latest(self._registry), content_type=CONTENT_TYPE_LATEST)
 
+    @octoprint.plugin.BlueprintPlugin.route("/gcode_scripts", methods=["GET"])
+    @Permissions.PLUGIN_PRUSA_METRICS_GCODE_SCRIPTS.require(403)
+    def gcode_scripts_endpoint(self):
+        # OctoPrint 2.x's settings API shows these only to accounts that may
+        # also change every setting. Sources, not rendered: they are Jinja templates.
+        store = self._settings.settings
+        return flask.jsonify(
+            scripts={
+                name: store.loadScript("gcode", name, source=True)
+                for name in sorted(store.listScripts("gcode"))
+            }
+        )
+
     def is_blueprint_protected(self):
         # Prometheus scrapers have no way to present an OctoPrint API key, so
-        # this endpoint is open. Keep it on a trusted network.
+        # /metrics is open. Keep it on a trusted network. Other routes carry
+        # their own permission check.
         return False
 
     def is_blueprint_csrf_protected(self):
@@ -593,9 +609,23 @@ def __plugin_load__():
         "octoprint.comm.protocol.gcode.received": plugin.on_gcode_received,
         "octoprint.comm.protocol.gcode.sent": plugin.on_gcode_sent,
         "octoprint.events.register_custom_events": _register_custom_events,
+        "octoprint.access.permissions": _additional_permissions,
     }
 
 
 def _register_custom_events(*args, **kwargs):
     # Registered as "plugin_prusa_metrics_heartbeat" (OctoPrint adds the prefix).
     return ["heartbeat"]
+
+
+def _additional_permissions(*args, **kwargs):
+    return [
+        {
+            # Becomes PLUGIN_PRUSA_METRICS_GCODE_SCRIPTS.
+            "key": "GCODE_SCRIPTS",
+            "name": "View G-code scripts",
+            "description": "Allows to view OctoPrint's G-code scripts, but not to change them.",
+            "roles": ["gcode_scripts"],
+            "default_groups": [READONLY_GROUP],
+        }
+    ]
